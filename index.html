@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pug Catcher 🐶</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    background: linear-gradient(#87ceeb, #fff);
+    font-family: sans-serif;
+  }
+  #game-container {
+    position: relative;
+    height: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+  }
+  canvas {
+    display: block;
+    height: 100%; /* canvas по высоте экрана */
+    width: auto;  /* ширина авто, сохраняем пропорции */
+    background: #fefefe;
+  }
+  #score {
+    position: fixed;
+    top: 10px;
+    left: 10px;
+    font-size: 24px;
+    font-weight: bold;
+    color: black;
+  }
+  #gameOver {
+    position: fixed;
+    top: 40%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 32px;
+    background: rgba(255,255,255,0.85);
+    padding: 20px;
+    border-radius: 12px;
+    display: none;
+    text-align: center;
+  }
+  button {
+    padding: 10px 20px;
+    font-size: 20px;
+    margin-top: 10px;
+  }
+</style>
+</head>
+<body>
+<div id="game-container">
+  <canvas id="game"></canvas>
+</div>
+<div id="score">Очки: 0</div>
+<div id="gameOver">
+  💀 Игра окончена!<br>
+  <button onclick="restartGame()">🔁 Перезапустить</button>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const gameOverEl = document.getElementById('gameOver');
+
+// Базовые размеры игры
+const BASE_WIDTH = 400;
+const BASE_HEIGHT = 600;
+
+// Масштабирование под высоту экрана
+function resizeCanvas() {
+  const scale = window.innerHeight / BASE_HEIGHT;
+  canvas.height = BASE_HEIGHT * scale;
+  canvas.width = BASE_WIDTH * scale;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// Колонки и мопс
+const columns = 9;
+let pug = { col: 4, y: BASE_HEIGHT - 80, w: 40, h: 40 };
+let items = [];
+let score = 0;
+let gameOver = false;
+let scoreAnimations = [];
+
+function createItem() {
+  const types = [
+    { emoji: '🥣', points: 1 }, 
+    { emoji: '🍔', points: 3 },
+    { emoji: '🦴', points: 5 }, 
+    { emoji: '🍌', points: 10 }, 
+    { emoji: '🍫', points: 'end' },
+    { emoji: '🥦', points: -1 },
+    { emoji: '💩', points: -3 },
+  ];
+  const type = types[Math.floor(Math.random() * types.length)];
+  items.push({
+    col: Math.floor(Math.random() * columns),
+    y: -30,
+    speed: 1 + Math.random() * 1.5,
+    ...type,
+  });
+}
+
+function drawPug() {
+  const scale = canvas.height / BASE_HEIGHT;
+  ctx.font = `${40 * scale}px serif`;
+  const colWidth = canvas.width / columns;
+  const x = pug.col * colWidth + colWidth / 2 - pug.w/2 * scale;
+  const y = pug.y * scale;
+  ctx.fillText('🐶', x, y);
+}
+
+function drawItems() {
+  const scale = canvas.height / BASE_HEIGHT;
+  const colWidth = canvas.width / columns;
+  ctx.font = `${30 * scale}px serif`;
+  items.forEach((item) => {
+    const x = item.col * colWidth + colWidth / 2 - 15 * scale;
+    const y = item.y * scale;
+    ctx.fillText(item.emoji, x, y);
+  });
+}
+
+function updateItems() {
+  items.forEach((item) => item.y += item.speed);
+  items = items.filter((item) => item.y < BASE_HEIGHT + 40);
+}
+
+function checkCollisions() {
+  items.forEach((item, i) => {
+    if (
+      item.col === pug.col &&
+      item.y > pug.y - 40 &&
+      item.y < pug.y + pug.h
+    ) {
+      if (item.points === 'end') {
+        gameOver = true;
+      } else {
+        score += item.points;
+        scoreAnimations.push({
+          text: (item.points > 0 ? '+' : '') + item.points,
+          col: pug.col,
+          y: pug.y - 20,
+          opacity: 1
+        });
+      }
+      items.splice(i, 1);
+    }
+  });
+}
+
+function drawScoreAnimations() {
+  const scale = canvas.height / BASE_HEIGHT;
+  const colWidth = canvas.width / columns;
+  ctx.font = `${20 * scale}px sans-serif`;
+  scoreAnimations.forEach((anim) => {
+    ctx.globalAlpha = anim.opacity;
+    const x = anim.col * colWidth + colWidth / 2;
+    const y = anim.y * scale;
+    ctx.fillText(anim.text, x, y);
+    ctx.globalAlpha = 1;
+  });
+}
+
+function updateScoreAnimations() {
+  scoreAnimations.forEach((anim) => {
+    anim.y -= 1;
+    anim.opacity -= 0.02;
+  });
+  scoreAnimations = scoreAnimations.filter((a) => a.opacity > 0);
+}
+
+function drawScore() {
+  scoreEl.textContent = 'Очки: ' + score;
+}
+
+function gameLoop() {
+  if (gameOver) {
+    gameOverEl.style.display = 'block';
+    return;
+  }
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawPug();
+  drawItems();
+  drawScoreAnimations();
+  updateItems();
+  checkCollisions();
+  updateScoreAnimations();
+  drawScore();
+  requestAnimationFrame(gameLoop);
+}
+
+setInterval(createItem, 800);
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft') pug.col = Math.max(0, pug.col - 1);
+  if (e.key === 'ArrowRight') pug.col = Math.min(columns - 1, pug.col + 1);
+});
+
+function restartGame() {
+  score = 0;
+  items = [];
+  gameOver = false;
+  scoreAnimations = [];
+  gameOverEl.style.display = 'none';
+  gameLoop();
+}
+
+gameLoop();
+</script>
+</body>
+</html>
